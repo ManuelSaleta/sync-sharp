@@ -1,13 +1,15 @@
 # Sync.Sharp
 
+[![CI](https://github.com/ManuelSaleta/sync-sharp/actions/workflows/ci.yml/badge.svg)](https://github.com/ManuelSaleta/sync-sharp/actions/workflows/ci.yml)
 [![Tests](https://github.com/ManuelSaleta/sync-sharp/actions/workflows/test.yml/badge.svg)](https://github.com/ManuelSaleta/sync-sharp/actions/workflows/test.yml)
+[![Publish to NuGet](https://github.com/ManuelSaleta/sync-sharp/actions/workflows/publish.yaml/badge.svg)](https://github.com/ManuelSaleta/sync-sharp/actions/workflows/publish.yaml)
 [![NuGet Version](https://img.shields.io/nuget/v/Sync.Sharp.svg?style=flat-square)](https://www.nuget.org/packages/Sync.Sharp/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![.NET Compatibility](https://img.shields.io/badge/.NET-%3E%3D%2010.0-512BD4.svg?style=flat-square)](https://dotnet.microsoft.com/)
 
 A modern, zero-trust media acquisition, VPN killswitch verification, Prowlarr/qBittorrent orchestration, `ffprobe` validation, and restricted `rsync` (`rrsync -wo`) transfer library & worker host for .NET 10.
 
-Published under **ChaoticDreams** on NuGet and built atop [`Plex.Core.Http`](https://www.nuget.org/packages/Plex.Core.Http/).
+Published under **[ChaoticDreams](https://www.nuget.org/profiles/ChaoticDreams)** via NuGet Trusted Publishing (OIDC) and GitHub Packages, built atop [`Plex.Core.Http`](https://www.nuget.org/packages/Plex.Core.Http/).
 
 ---
 
@@ -176,18 +178,22 @@ ENTRYPOINT ["/usr/local/bin/vpn-media-sync"]
 
 ---
 
-## Publishing to NuGet
+## Publishing
 
-### 1. Pack with .NET CLI
+### 1. Pack Locally
 
 ```bash
 dotnet pack -c Release -o ./nupkg
 ```
 
-### 2. Automated via GitHub Actions
+### 2. Automated via NuGet Trusted Publishing & GitHub Packages
 
-- **`ci.yml`**: Builds, runs unit tests, and packs the NuGet package on every push and pull request to `main`.
-- **`publish.yaml`**: Uses NuGet Trusted Publishing (`NuGet/login@v1` under `ChaoticDreams`) to publish to NuGet.org on release or `workflow_dispatch`.
+Packages are published automatically via GitHub Actions without any stored long-lived API keys:
+
+- **`ci.yml`**: Builds, runs unit tests, packs the NuGet package, and publishes the `ghcr.io/manuelsaleta/vpn-media-sync` container image on pushes to `main`.
+- **`publish.yaml`**:
+  - **NuGet Trusted Publishing (OIDC):** Exchanges a short-lived GitHub OIDC token via `NuGet/login@v1` (scoped to the `dev` environment under `ChaoticDreams`) and pushes `.nupkg` + `.snupkg` to [NuGet.org](https://www.nuget.org/packages/Sync.Sharp/).
+  - **GitHub Packages:** Simultaneously publishes `Sync.Sharp` to [GitHub Packages](https://github.com/ManuelSaleta/sync-sharp/pkgs/nuget/Sync.Sharp) using `GITHUB_TOKEN`.
 
 ---
 
