@@ -7,7 +7,8 @@ public sealed record MediaHistoryEntry(
     MediaCategory Category,
     MediaSyncStatus Status,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? SyncedAt
+    DateTimeOffset? SyncedAt,
+    string? RequestedBy = null
 );
 
 public sealed record SyncStateDocument(

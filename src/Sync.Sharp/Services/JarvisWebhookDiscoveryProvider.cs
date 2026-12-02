@@ -69,6 +69,10 @@ public sealed class JarvisWebhookDiscoveryProvider(
             return 0;
         }
 
+        var requestedBy = !string.IsNullOrWhiteSpace(payload.RequestedBy)
+            ? payload.RequestedBy.Trim()
+            : null;
+
         var count = 0;
         foreach (var item in payload.Items)
         {
@@ -87,7 +91,7 @@ public sealed class JarvisWebhookDiscoveryProvider(
                 ? $"{item.Title.Trim()} {item.Year}"
                 : item.Title.Trim();
 
-            _queue.Enqueue(new DiscoveryCandidate(externalId, searchQuery, category));
+            _queue.Enqueue(new DiscoveryCandidate(externalId, searchQuery, category, requestedBy));
             count++;
         }
 

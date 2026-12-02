@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Plex.Core.Http;
 using Plex.Core.Http.Extensions;
+using Simple.Sdk.Extensions;
 using Sync.Sharp.Models.Options;
 using Sync.Sharp.Services;
 using Sync.Sharp.Workers;
@@ -58,7 +59,10 @@ public static class ServiceCollectionExtensions
             ["PlexClientOptions:Token"] = Environment.GetEnvironmentVariable("PLEX_TOKEN"),
             ["Trending:Enabled"] = Environment.GetEnvironmentVariable("ENABLE_TRENDING_FEEDS"),
             ["Trending:PopularMoviesUrl"] = Environment.GetEnvironmentVariable("POPULAR_MOVIES_URL"),
-            ["Trending:PopularTvUrl"] = Environment.GetEnvironmentVariable("POPULAR_TV_URL")
+            ["Trending:PopularTvUrl"] = Environment.GetEnvironmentVariable("POPULAR_TV_URL"),
+            ["Slack:WebhookUrl"] = Environment.GetEnvironmentVariable("SLACK_WEBHOOK_URL"),
+            ["Slack:BotToken"] = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN"),
+            ["Slack:DefaultChannel"] = Environment.GetEnvironmentVariable("SLACK_NOTIFICATION_CHANNEL")
         };
 
         var activeOverrides = flatEnvMappings
@@ -183,6 +187,8 @@ public static class ServiceCollectionExtensions
             options.Product = "Sync.Sharp";
             options.Version = "1.0.0";
         });
+
+        services.AddSlackClient(configuration);
 
         // services.AddHttpClient<TrendingFeedClient>(client =>
         // {

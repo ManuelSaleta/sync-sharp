@@ -175,6 +175,9 @@ ENTRYPOINT ["/usr/local/bin/vpn-media-sync"]
 | `ENABLE_TRENDING_FEEDS` | `Trending:Enabled` | Enable/disable trending feeds |
 | `POPULAR_MOVIES_URL` | `Trending:PopularMoviesUrl` | Override popular movies feed URL |
 | `POPULAR_TV_URL` | `Trending:PopularTvUrl` | Override popular TV feed URL |
+| `SLACK_WEBHOOK_URL` | `Slack:WebhookUrl` | Optional Slack Incoming Webhook URL (`Simple.Sdk`) |
+| `SLACK_BOT_TOKEN` | `Slack:BotToken` | Optional Slack Bot OAuth token (`xoxb-...`) |
+| `SLACK_NOTIFICATION_CHANNEL` | `Slack:DefaultChannel` | Optional target Slack channel ID or name |
 
 ---
 

@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Plex.Core.Http;
+using Simple.Sdk.Abstractions;
+using Simple.Sdk.Slack;
 using Sync.Sharp.Extensions;
 using Sync.Sharp.Models.Options;
 using Sync.Sharp.Services;
@@ -61,6 +63,8 @@ public class ServiceCollectionExtensionsTests
         provider.GetService<IStagingPathResolver>().Should().NotBeNull();
         provider.GetService<IRsyncTransferClient>().Should().NotBeNull();
         provider.GetService<IStagingCleaner>().Should().NotBeNull();
+        provider.GetService<SlackClient>().Should().NotBeNull();
+        provider.GetService<IClientProvider<SlackClient>>().Should().NotBeNull();
 
         using var scope = provider.CreateScope();
         scope.ServiceProvider.GetService<SyncOrchestrator>().Should().NotBeNull();
@@ -101,5 +105,42 @@ public class ServiceCollectionExtensionsTests
         var action = () => provider.GetRequiredService<IOptions<IndexerConfigOpts>>().Value;
 
         action.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void AddSyncSharpConfiguration_ShouldMapSlackEnvironmentVariablesToSlackClientOptions()
+    {
+        var prevWebhook = Environment.GetEnvironmentVariable("SLACK_WEBHOOK_URL");
+        var prevToken = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN");
+        var prevChannel = Environment.GetEnvironmentVariable("SLACK_NOTIFICATION_CHANNEL");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T00/B00/XXX");
+            Environment.SetEnvironmentVariable("SLACK_BOT_TOKEN", "xoxb-test-token");
+            Environment.SetEnvironmentVariable("SLACK_NOTIFICATION_CHANNEL", "C01234567");
+
+            var configuration = new ConfigurationBuilder()
+                .AddSyncSharpConfiguration(customConfigPath: "/nonexistent/appsettings.json")
+                .Build();
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSyncSharp(configuration, addHostedWorker: false);
+
+            using var provider = services.BuildServiceProvider();
+            var slackOpts = provider.GetRequiredService<IOptions<SlackClientOptions>>().Value;
+
+            slackOpts.WebhookUrl.Should().Be("https://hooks.slack.com/services/T00/B00/XXX");
+            slackOpts.BotToken.Should().Be("xoxb-test-token");
+            slackOpts.DefaultChannel.Should().Be("C01234567");
+            slackOpts.IsConfigured.Should().BeTrue();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SLACK_WEBHOOK_URL", prevWebhook);
+            Environment.SetEnvironmentVariable("SLACK_BOT_TOKEN", prevToken);
+            Environment.SetEnvironmentVariable("SLACK_NOTIFICATION_CHANNEL", prevChannel);
+        }
     }
 }
