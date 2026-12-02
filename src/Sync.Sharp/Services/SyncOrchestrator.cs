@@ -1,11 +1,16 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Simple.Sdk.Abstractions;
+using Simple.Sdk.Models;
+using Simple.Sdk.Slack;
 using Sync.Sharp.Models;
 using Sync.Sharp.Models.Options;
 
 namespace Sync.Sharp.Services;
 
-public sealed class SyncOrchestrator(
+public sealed partial class SyncOrchestrator(
     IOptions<StorageConfigOpts> storageOptions,
     IOptions<VpnConfigOpts> vpnOptions,
     IOptions<IndexerConfigOpts> indexerOptions,
@@ -22,7 +27,8 @@ public sealed class SyncOrchestrator(
     ILogger<SyncOrchestrator> logger,
     IRadarrClient? radarrClient = null,
     ISonarrClient? sonarrClient = null,
-    IOptions<DiscoveryConfigOpts>? discoveryOptions = null)
+    IOptions<DiscoveryConfigOpts>? discoveryOptions = null,
+    IClientProvider<SlackClient>? slackClient = null)
 {
     private readonly StorageConfigOpts _storageConfig = storageOptions?.Value ?? throw new ArgumentNullException(nameof(storageOptions));
     private readonly VpnConfigOpts _vpnConfig = vpnOptions?.Value ?? throw new ArgumentNullException(nameof(vpnOptions));
@@ -102,7 +108,8 @@ public sealed class SyncOrchestrator(
                 mediaCandidate.InfoHash,
                 mediaCandidate.Title,
                 mediaCandidate.Category,
-                ct);
+                ct,
+                candidate.RequestedBy);
             return false;
         }
 
@@ -135,7 +142,8 @@ public sealed class SyncOrchestrator(
                 mediaCandidate.InfoHash,
                 mediaCandidate.Title,
                 mediaCandidate.Category,
-                ct);
+                ct,
+                candidate.RequestedBy);
             return false;
         }
 
@@ -155,9 +163,11 @@ public sealed class SyncOrchestrator(
             infoHash,
             bestRelease.Title,
             candidate.Category,
-            ct);
+            ct,
+            candidate.RequestedBy);
 
         await qBitClient.AuditAndQuarantineTorrentAsync(infoHash, ct);
+        await NotifyDownloadStartedAsync(candidate, bestRelease, infoHash, ct);
         return true;
     }
 
@@ -169,13 +179,22 @@ public sealed class SyncOrchestrator(
             var isSynced = stateStore.IsHashSynced(torrent.Hash);
             var category = torrent.MediaCategory;
 
-            if (!isSynced && await rsyncService.TransferAsync(torrent, ct))
+            if (!isSynced)
             {
-                await stateStore.MarkSyncedAsync(torrent.Hash, torrent.Name, category, ct);
-                isSynced = true;
+                if (_rsyncConfig.Enabled)
+                {
+                    await NotifyTransferStartedAsync(torrent, category, ct);
+                }
 
-                await TriggerPlexScanAsync(category, ct);
-                await TriggerArrImportScanAsync(torrent, category, ct);
+                if (await rsyncService.TransferAsync(torrent, ct))
+                {
+                    await stateStore.MarkSyncedAsync(torrent.Hash, torrent.Name, category, ct);
+                    isSynced = true;
+
+                    await TriggerPlexScanAsync(category, ct);
+                    await TriggerArrImportScanAsync(torrent, category, ct);
+                    await NotifyTransferCompletedAsync(torrent, category, ct);
+                }
             }
 
             if (isSynced)
@@ -249,6 +268,225 @@ public sealed class SyncOrchestrator(
             logger.LogWarning(ex, "Failed to trigger post-transfer *Arr import scan for '{Name}'.", torrent.Name);
         }
     }
+
+    private Task NotifyDownloadStartedAsync(
+        DiscoveryCandidate candidate,
+        ProwlarrRelease release,
+        string infoHash,
+        CancellationToken ct)
+    {
+        if (slackClient is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var categoryLabel = candidate.Category.IsTv() ? "TV" : "Movies";
+        var lines = new List<string>
+        {
+            $":arrow_down: *Download Started* ({categoryLabel})",
+            $"• *Release:* `{release.Title}`"
+        };
+
+        if (!string.IsNullOrWhiteSpace(candidate.SearchQuery) &&
+            !string.Equals(candidate.SearchQuery, release.Title, StringComparison.OrdinalIgnoreCase))
+        {
+            lines.Add($"• *Query:* `{candidate.SearchQuery}`");
+        }
+
+        if (release.Size > 0)
+        {
+            lines.Add($"• *Size:* {FormatBytes(release.Size)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(candidate.RequestedBy))
+        {
+            lines.Add($"• *Requested by:* {FormatRequester(candidate.RequestedBy)}");
+        }
+
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["event"] = "download_started",
+            ["hash"] = infoHash,
+            ["release"] = release.Title,
+            ["category"] = candidate.Category.ToNormalizedString()
+        };
+
+        if (!string.IsNullOrWhiteSpace(candidate.RequestedBy))
+        {
+            metadata["requested_by"] = candidate.RequestedBy;
+        }
+
+        var message = new Message(string.Join('\n', lines))
+        {
+            Metadata = metadata
+        };
+
+        return PostSlackNotificationSafelyAsync(message, release.Title, ct);
+    }
+
+    private Task NotifyTransferStartedAsync(QBitTorrentItem torrent, MediaCategory category, CancellationToken ct)
+    {
+        if (slackClient is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var historyEntry = stateStore.GetByHash(torrent.Hash);
+        var displayTitle = !string.IsNullOrWhiteSpace(torrent.Name)
+            ? torrent.Name
+            : (!string.IsNullOrWhiteSpace(historyEntry?.Title) ? historyEntry.Title : torrent.Hash);
+        var categoryLabel = category.IsTv() ? "TV" : "Movies";
+        var destDir = category.IsTv() ? _rsyncConfig.DestTvDir : _rsyncConfig.DestMoviesDir;
+
+        var lines = new List<string>
+        {
+            $":outbox_tray: *Transfer Started* ({categoryLabel})",
+            $"• *Release:* `{displayTitle}`"
+        };
+
+        if (torrent.Size > 0)
+        {
+            lines.Add($"• *Size:* {FormatBytes(torrent.Size)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(destDir))
+        {
+            lines.Add($"• *Destination:* `{destDir}`");
+        }
+
+        if (!string.IsNullOrWhiteSpace(historyEntry?.RequestedBy))
+        {
+            lines.Add($"• *Requested by:* {FormatRequester(historyEntry.RequestedBy)}");
+        }
+
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["event"] = "transfer_started",
+            ["hash"] = torrent.Hash,
+            ["release"] = displayTitle,
+            ["category"] = category.ToNormalizedString()
+        };
+
+        if (!string.IsNullOrWhiteSpace(historyEntry?.RequestedBy))
+        {
+            metadata["requested_by"] = historyEntry.RequestedBy;
+        }
+
+        var message = new Message(string.Join('\n', lines))
+        {
+            Metadata = metadata
+        };
+
+        return PostSlackNotificationSafelyAsync(message, displayTitle, ct);
+    }
+
+    private Task NotifyTransferCompletedAsync(QBitTorrentItem torrent, MediaCategory category, CancellationToken ct)
+    {
+        if (slackClient is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var historyEntry = stateStore.GetByHash(torrent.Hash);
+        var displayTitle = !string.IsNullOrWhiteSpace(torrent.Name)
+            ? torrent.Name
+            : (!string.IsNullOrWhiteSpace(historyEntry?.Title) ? historyEntry.Title : torrent.Hash);
+        var categoryLabel = category.IsTv() ? "TV" : "Movies";
+        var destDir = category.IsTv() ? _rsyncConfig.DestTvDir : _rsyncConfig.DestMoviesDir;
+
+        var lines = new List<string>
+        {
+            $":white_check_mark: *Transfer Completed* ({categoryLabel})",
+            $"• *Release:* `{displayTitle}`"
+        };
+
+        if (!string.IsNullOrWhiteSpace(historyEntry?.Title) &&
+            !string.Equals(historyEntry.Title, displayTitle, StringComparison.OrdinalIgnoreCase))
+        {
+            lines.Add($"• *Matched Release:* `{historyEntry.Title}`");
+        }
+
+        if (torrent.Size > 0)
+        {
+            lines.Add($"• *Size:* {FormatBytes(torrent.Size)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(destDir))
+        {
+            lines.Add($"• *Destination:* `{destDir}`");
+        }
+
+        if (!string.IsNullOrWhiteSpace(historyEntry?.RequestedBy))
+        {
+            lines.Add($"• *Requested by:* {FormatRequester(historyEntry.RequestedBy)}");
+        }
+
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["event"] = "transfer_completed",
+            ["hash"] = torrent.Hash,
+            ["release"] = displayTitle,
+            ["category"] = category.ToNormalizedString()
+        };
+
+        if (!string.IsNullOrWhiteSpace(historyEntry?.RequestedBy))
+        {
+            metadata["requested_by"] = historyEntry.RequestedBy;
+        }
+
+        var message = new Message(string.Join('\n', lines))
+        {
+            Metadata = metadata
+        };
+
+        return PostSlackNotificationSafelyAsync(message, displayTitle, ct);
+    }
+
+    private async Task PostSlackNotificationSafelyAsync(Message message, string releaseName, CancellationToken ct)
+    {
+        if (slackClient is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var response = await slackClient.PostAsync(message, ct);
+            if (response is { IsSuccess: false })
+            {
+                logger.LogWarning(
+                    "Slack notification for '{Name}' returned non-success (status: {StatusCode}, error: {Error}).",
+                    releaseName,
+                    response.StatusCode,
+                    response.Error);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Failed to send Slack notification for '{Name}'.", releaseName);
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        const double gb = 1024.0 * 1024.0 * 1024.0;
+        const double mb = 1024.0 * 1024.0;
+
+        return bytes >= gb
+            ? string.Create(CultureInfo.InvariantCulture, $"{bytes / gb:F2} GB")
+            : string.Create(CultureInfo.InvariantCulture, $"{bytes / mb:F1} MB");
+    }
+
+    private static string FormatRequester(string requestedBy)
+    {
+        var trimmed = requestedBy.Trim();
+        return SlackUserIdRegex().IsMatch(trimmed)
+            ? $"<@{trimmed}>"
+            : $"`{trimmed}`";
+    }
+
+    [GeneratedRegex("^[UW][A-Z0-9]{4,}$", RegexOptions.CultureInvariant)]
+    private static partial Regex SlackUserIdRegex();
 
     public async Task<bool> IsMediaAlreadyPresent(MediaCandidate candidate, CancellationToken ct)
     {

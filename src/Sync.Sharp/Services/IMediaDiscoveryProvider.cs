@@ -5,7 +5,11 @@ namespace Sync.Sharp.Services;
 /// <summary>
 /// Represents a media item candidate emitted by a discovery provider for acquisition.
 /// </summary>
-public sealed record DiscoveryCandidate(string ExternalId, string SearchQuery, MediaCategory Category);
+public sealed record DiscoveryCandidate(
+    string ExternalId,
+    string SearchQuery,
+    MediaCategory Category,
+    string? RequestedBy = null);
 
 /// <summary>
 /// Pluggable media discovery provider abstraction (Radarr, Sonarr, Jarvis webhook, or Trending feeds).

@@ -235,8 +235,10 @@ public class DiscoveryProvidersTests
             candidates[0].ExternalId.Should().Be("jarvis:imdb:tt11280740");
             candidates[0].SearchQuery.Should().Be("Severance 2022");
             candidates[0].Category.Should().Be(MediaCategory.Tv);
+            candidates[0].RequestedBy.Should().Be("U123");
             candidates[1].SearchQuery.Should().Be("Inception 2010");
             candidates[1].Category.Should().Be(MediaCategory.Movies);
+            candidates[1].RequestedBy.Should().Be("U123");
 
             // Queue is drained after read
             var secondRead = await provider.GetWantedCandidatesAsync(CancellationToken.None);

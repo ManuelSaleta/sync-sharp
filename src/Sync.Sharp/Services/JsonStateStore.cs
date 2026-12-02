@@ -12,7 +12,8 @@ public interface IStateStore
     bool IsExternalIdProcessed(string externalId);
     bool IsHashProcessed(string infoHash);
     bool IsHashSynced(string infoHash);
-    Task RecordGrabbedAsync(string? externalId, string? infoHash, string title, MediaCategory category, CancellationToken ct);
+    MediaHistoryEntry? GetByHash(string infoHash);
+    Task RecordGrabbedAsync(string? externalId, string? infoHash, string title, MediaCategory category, CancellationToken ct, string? requestedBy = null);
     Task MarkSyncedAsync(string infoHash, string title, MediaCategory category, CancellationToken ct);
 }
 
@@ -116,12 +117,28 @@ public sealed class JsonStateStore(
         }
     }
 
+    public MediaHistoryEntry? GetByHash(string infoHash)
+    {
+        if (string.IsNullOrWhiteSpace(infoHash))
+        {
+            return null;
+        }
+
+        lock (_stateLock)
+        {
+            return _hashIndex.TryGetValue(infoHash, out var idx)
+                ? _state.Items[idx]
+                : null;
+        }
+    }
+
     public async Task RecordGrabbedAsync(
         string? externalId,
         string? infoHash,
         string title,
         MediaCategory category,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? requestedBy = null)
     {
         await _fileLock.WaitAsync(ct);
         try
@@ -148,7 +165,8 @@ public sealed class JsonStateStore(
                     Category: category,
                     Status: MediaSyncStatus.Grabbed,
                     CreatedAt: DateTimeOffset.UtcNow,
-                    SyncedAt: null);
+                    SyncedAt: null,
+                    RequestedBy: requestedBy);
 
                 AddEntryLocked(entry);
                 snapshot = new SyncStateDocument([.. _state.Items]);
