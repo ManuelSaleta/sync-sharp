@@ -185,7 +185,7 @@ public static class ServiceCollectionExtensions
 
             options.ClientIdentifier = configuration["PlexClientOptions:ClientIdentifier"] ?? "plex-media-polling-client";
             options.Product = "Sync.Sharp";
-            options.Version = "1.0.0";
+            options.Version = typeof(ServiceCollectionExtensions).Assembly.GetName().Version?.ToString(3) ?? "0.0.2";
         });
 
         services.AddSlackClient(configuration);
