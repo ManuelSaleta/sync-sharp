@@ -128,7 +128,7 @@ Because `Sync.Sharp` encapsulates the entire media synchronization engine and ho
 
 ```dockerfile
 FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS builder
-ARG SYNC_SHARP_VERSION=1.0.*
+ARG SYNC_SHARP_VERSION=0.0.2
 WORKDIR /src
 
 RUN dotnet new console -n SyncRunner && \
