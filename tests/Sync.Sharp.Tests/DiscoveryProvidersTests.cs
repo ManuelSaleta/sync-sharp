@@ -254,6 +254,7 @@ public class DiscoveryProvidersTests
     [InlineData("Radarr", typeof(RadarrDiscoveryProvider))]
     [InlineData("Sonarr", typeof(SonarrDiscoveryProvider))]
     [InlineData("Jarvis", typeof(JarvisWebhookDiscoveryProvider))]
+    [InlineData("Composite", typeof(CompositeMediaDiscoveryProvider))]
     public void AddSyncSharpServices_ResolvesConfiguredDiscoveryProvider(string providerName, Type expectedType)
     {
         var config = new ConfigurationBuilder()

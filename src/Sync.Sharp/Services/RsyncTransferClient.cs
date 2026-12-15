@@ -3,6 +3,7 @@ using CliWrap.Buffered;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sync.Sharp.Models;
+using Sync.Sharp.Models.Options;
 
 namespace Sync.Sharp.Services;
 
@@ -16,10 +17,13 @@ public interface IRsyncTransferClient
 
 public sealed class RsyncTransferClient(
     IOptions<RsyncConfigOpts> rsyncOptions,
-    ILogger<RsyncTransferClient> logger) : IRsyncTransferClient
+    ILogger<RsyncTransferClient> logger,
+    IStateStore? stateStore = null,
+    IOptions<DiscoveryConfigOpts>? discoveryOptions = null) : IRsyncTransferClient
 {
     private readonly RsyncConfigOpts _rsyncConfig = rsyncOptions?.Value ?? throw new ArgumentNullException(nameof(rsyncOptions));
     private readonly ILogger<RsyncTransferClient> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly DiscoveryConfigOpts _discoveryConfig = discoveryOptions?.Value ?? new DiscoveryConfigOpts();
 
     public async Task<bool> TransferAsync(
         QBitTorrentItem torrent,
@@ -28,7 +32,16 @@ public sealed class RsyncTransferClient(
         CancellationToken ct)
     {
         var isTv = torrent.MediaCategory.IsTv();
-        var remoteBaseDir = isTv ? _rsyncConfig.DestTvDir : _rsyncConfig.DestMoviesDir;
+        var historyEntry = stateStore?.GetByHash(torrent.Hash);
+        var isRadarrManagedMovie = !isTv &&
+                                   _discoveryConfig.Radarr.IsConfigured &&
+                                   !string.IsNullOrWhiteSpace(_rsyncConfig.DestMoviesUpgradeDir) &&
+                                   (historyEntry?.IsUpgrade == true ||
+                                    (historyEntry?.ExternalId?.StartsWith("radarr:", StringComparison.OrdinalIgnoreCase) ?? false));
+
+        var remoteBaseDir = isTv
+            ? _rsyncConfig.DestTvDir
+            : (isRadarrManagedMovie ? _rsyncConfig.DestMoviesUpgradeDir : _rsyncConfig.DestMoviesDir);
 
         var rrsyncPrefix = (_rsyncConfig.RrsyncPrefix ?? string.Empty).TrimEnd('/', '\\');
         var relativeDir = !string.IsNullOrWhiteSpace(rrsyncPrefix) &&

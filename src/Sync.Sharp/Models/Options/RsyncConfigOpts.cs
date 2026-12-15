@@ -35,6 +35,11 @@ public sealed class RsyncConfigOpts
     public string DestMoviesDir { get; set; } = string.Empty;
 
     /// <summary>
+    /// Remote staging directory path (under the same rrsync root) used for Radarr-managed imports and quality upgrades (e.g. <c>.radarr-imports</c>).
+    /// </summary>
+    public string DestMoviesUpgradeDir { get; set; } = ".radarr-imports";
+
+    /// <summary>
     /// Remote destination directory path for synchronized television media files.
     /// </summary>
     public string DestTvDir { get; set; } = string.Empty;

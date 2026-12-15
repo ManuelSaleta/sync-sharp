@@ -40,7 +40,10 @@ public sealed record QBitTorrentItem(
     [property: JsonPropertyName("seeding_time")] long SeedingTime,
     string? Category = null,
     [property: JsonPropertyName("content_path")] string? ContentPath = null,
-    [property: JsonPropertyName("save_path")] string? SavePath = null
+    [property: JsonPropertyName("save_path")] string? SavePath = null,
+    [property: JsonPropertyName("dlspeed")] long DownloadSpeedBytesPerSec = 0,
+    [property: JsonPropertyName("eta")] long EtaSeconds = -1,
+    [property: JsonPropertyName("amount_left")] long AmountLeftBytes = 0
 )
 {
     [JsonIgnore]
