@@ -35,4 +35,9 @@ public sealed class CategoryFilterConfigOpts
     /// Flag indicating whether multi-episode season packs or complete series releases should be prioritized over solo episodes.
     /// </summary>
     public bool PreferSeasonPacks { get; set; }
+
+    /// <summary>
+    /// Flag indicating whether HEVC/x265 releases should receive a quality scoring bonus over H.264/x264 releases.
+    /// </summary>
+    public bool PreferHevc { get; set; } = true;
 }

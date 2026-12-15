@@ -8,7 +8,12 @@ public sealed record MediaHistoryEntry(
     MediaSyncStatus Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset? SyncedAt,
-    string? RequestedBy = null
+    string? RequestedBy = null,
+    bool IsUpgrade = false,
+    string? PreviousQuality = null,
+    string? SlackMessageTs = null,
+    string? SlackChannel = null,
+    int LastProgressPercent = 0
 );
 
 public sealed record SyncStateDocument(

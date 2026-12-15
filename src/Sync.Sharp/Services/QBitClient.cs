@@ -18,6 +18,8 @@ public interface IQBitClient
     Task<bool> AddTorrentQuarantinedAsync(string downloadUri, MediaCategory category, CancellationToken ct);
     Task<bool> AuditAndQuarantineTorrentAsync(string hash, CancellationToken ct);
     Task AuditPendingQuarantinedTorrentsAsync(CancellationToken ct);
+    Task<IReadOnlyList<QBitTorrentItem>> GetActiveTorrentsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<QBitTorrentItem>>([]);
     Task<IReadOnlyList<QBitTorrentItem>> GetCompletedTorrentsAsync(CancellationToken ct);
     Task<bool> DeleteTorrentAsync(string hash, bool deleteFiles, CancellationToken ct);
     Task PauseAllAsync(CancellationToken ct);
@@ -28,7 +30,8 @@ public sealed class QBitClient(
     IOptions<DownloaderConfigOpts> downloaderOptions,
     JsonSerializerOptions jsonOptions,
     ILogger<QBitClient> logger,
-    ITorrentSecurityAuditor? securityAuditor = null) : IQBitClient
+    ITorrentSecurityAuditor? securityAuditor = null,
+    IStateStore? stateStore = null) : IQBitClient
 {
     private readonly DownloaderConfigOpts _config = downloaderOptions?.Value ?? throw new ArgumentNullException(nameof(downloaderOptions));
     private readonly JsonSerializerOptions _jsonOptions = jsonOptions ?? throw new ArgumentNullException(nameof(jsonOptions));
@@ -282,6 +285,26 @@ public sealed class QBitClient(
 
             foreach (var torrent in pausedTorrents)
             {
+                if (stateStore?.IsHashSynced(torrent.Hash) == true)
+                {
+                    logger.LogInformation(
+                        "Pruning already-synced paused/stale torrent '{Name}' ({Hash}) from qBittorrent queue.",
+                        torrent.Name,
+                        torrent.Hash);
+                    await DeleteTorrentAsync(torrent.Hash, deleteFiles: false, ct);
+                    continue;
+                }
+
+                if (torrent.TorrentState is QBitTorrentState.MissingFiles or QBitTorrentState.Error)
+                {
+                    logger.LogWarning(
+                        "Skipping security audit/resume for torrent '{Name}' ({Hash}) in state '{State}' (files missing or errored).",
+                        torrent.Name,
+                        torrent.Hash,
+                        torrent.State);
+                    continue;
+                }
+
                 // If torrent is not 100% complete, it is an in-flight quarantined download
                 if (!torrent.IsCompleted)
                 {
@@ -293,6 +316,18 @@ public sealed class QBitClient(
         {
             logger.LogDebug(ex, "Failed to inspect paused torrents for security audit.");
         }
+    }
+
+    public async Task<IReadOnlyList<QBitTorrentItem>> GetActiveTorrentsAsync(CancellationToken ct)
+    {
+        var all = await GetJsonWithReauthAsync<List<QBitTorrentItem>>(
+            $"{BaseUrl}/api/v2/torrents/info",
+            ct) ?? [];
+
+        return all
+            .Where(t => !t.IsCompleted &&
+                        t.TorrentState is not (QBitTorrentState.MissingFiles or QBitTorrentState.Error))
+            .ToList();
     }
 
     public async Task<IReadOnlyList<QBitTorrentItem>> GetCompletedTorrentsAsync(CancellationToken ct)

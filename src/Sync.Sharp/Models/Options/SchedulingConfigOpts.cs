@@ -27,4 +27,10 @@ public class SchedulingConfigOpts
     /// Optional shared secret token required in X-Webhook-Token or Bearer Authorization header to trigger sync runs.
     /// </summary>
     public string? WebhookSecretToken { get; set; }
+
+    /// <summary>
+    /// Fast polling interval in seconds while active BitTorrent downloads are in progress, enabling live Slack progress updates and immediate post-download transfers.
+    /// </summary>
+    [Range(5, 3600)]
+    public int ActiveDownloadPollSeconds { get; set; } = 30;
 }

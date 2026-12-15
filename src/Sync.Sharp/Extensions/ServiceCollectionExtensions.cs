@@ -62,7 +62,11 @@ public static class ServiceCollectionExtensions
             ["Trending:PopularTvUrl"] = Environment.GetEnvironmentVariable("POPULAR_TV_URL"),
             ["Slack:WebhookUrl"] = Environment.GetEnvironmentVariable("SLACK_WEBHOOK_URL"),
             ["Slack:BotToken"] = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN"),
-            ["Slack:DefaultChannel"] = Environment.GetEnvironmentVariable("SLACK_NOTIFICATION_CHANNEL")
+            ["Slack:DefaultChannel"] = Environment.GetEnvironmentVariable("SLACK_NOTIFICATION_CHANNEL"),
+            ["Discovery:Radarr:ApiKey"] = Environment.GetEnvironmentVariable("RADARR_API_KEY"),
+            ["Discovery:Radarr:BaseUrl"] = Environment.GetEnvironmentVariable("RADARR_BASE_URL"),
+            ["Discovery:Sonarr:ApiKey"] = Environment.GetEnvironmentVariable("SONARR_API_KEY"),
+            ["Discovery:Sonarr:BaseUrl"] = Environment.GetEnvironmentVariable("SONARR_BASE_URL")
         };
 
         var activeOverrides = flatEnvMappings
@@ -215,12 +219,15 @@ public static class ServiceCollectionExtensions
         services.AddTransient<SonarrDiscoveryProvider>();
         services.AddSingleton<JarvisWebhookDiscoveryProvider>();
         services.AddSingleton<IJarvisWebhookQueue>(sp => sp.GetRequiredService<JarvisWebhookDiscoveryProvider>());
+        services.AddTransient<CompositeMediaDiscoveryProvider>();
+        services.AddTransient<IPlexLibraryOrganizer, PlexLibraryOrganizer>();
 
         services.AddTransient<IMediaDiscoveryProvider>(sp =>
         {
             var opts = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<DiscoveryConfigOpts>>().Value;
             return opts.Provider.Trim().ToLowerInvariant() switch
             {
+                "composite" => sp.GetRequiredService<CompositeMediaDiscoveryProvider>(),
                 "sonarr" => sp.GetRequiredService<SonarrDiscoveryProvider>(),
                 "jarvis" => sp.GetRequiredService<JarvisWebhookDiscoveryProvider>(),
                 _ => sp.GetRequiredService<RadarrDiscoveryProvider>()

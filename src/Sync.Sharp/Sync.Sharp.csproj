@@ -12,7 +12,7 @@
 
     <!-- Package Metadata -->
     <PackageId>Sync.Sharp</PackageId>
-    <Version>0.0.2</Version>
+    <Version>0.0.3</Version>
     <Title>Sync.Sharp</Title>
     <Authors>Manuel Saleta</Authors>
     <Company>ChaoticDreams</Company>
@@ -40,7 +40,7 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.0" />
     <PackageReference Include="Plex.Core.Http" Version="1.0.0" />
-    <PackageReference Include="Simple.Sdk" Version="1.0.*" />
+    <PackageReference Include="Simple.Sdk" Version="1.0.1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -10,7 +10,7 @@ public sealed class DiscoveryConfigOpts
     public const string SectionName = "Discovery";
 
     /// <summary>
-    /// Active discovery provider name: "Radarr" (default), "Sonarr", "Jarvis", or legacy "Trending".
+    /// Active discovery provider name: "Radarr" (default), "Sonarr", "Jarvis", "Composite", or legacy "Trending".
     /// </summary>
     [Required(AllowEmptyStrings = false)]
     public string Provider { get; set; } = "Radarr";
@@ -26,10 +26,17 @@ public sealed class RadarrConfigOpts
     public string ApiKey { get; set; } = string.Empty;
     public bool SyncOnImport { get; set; } = true;
     public string MinimumAvailability { get; set; } = "released";
+    public bool UpgradeAllowed { get; set; } = true;
+
+    [Range(0, 100)]
+    public int MaxUpgradesPerRun { get; set; } = 1;
+
+    public string? ImportScanRootDir { get; set; }
 
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(BaseUrl) &&
-        !string.IsNullOrWhiteSpace(ApiKey);
+        !string.IsNullOrWhiteSpace(ApiKey) &&
+        !ApiKey.StartsWith("UNCONFIGURED", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class SonarrConfigOpts

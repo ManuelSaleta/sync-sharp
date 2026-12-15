@@ -13,7 +13,22 @@ public interface IStateStore
     bool IsHashProcessed(string infoHash);
     bool IsHashSynced(string infoHash);
     MediaHistoryEntry? GetByHash(string infoHash);
-    Task RecordGrabbedAsync(string? externalId, string? infoHash, string title, MediaCategory category, CancellationToken ct, string? requestedBy = null);
+    IReadOnlyList<MediaHistoryEntry> GetRecentEntries(int limit = 10) => [];
+    Task RecordGrabbedAsync(
+        string? externalId,
+        string? infoHash,
+        string title,
+        MediaCategory category,
+        CancellationToken ct,
+        string? requestedBy = null,
+        bool isUpgrade = false,
+        string? previousQuality = null);
+    Task UpdateSlackProgressAsync(
+        string infoHash,
+        string? slackMessageTs,
+        string? slackChannel,
+        int lastProgressPercent,
+        CancellationToken ct) => Task.CompletedTask;
     Task MarkSyncedAsync(string infoHash, string title, MediaCategory category, CancellationToken ct);
 }
 
@@ -132,13 +147,31 @@ public sealed class JsonStateStore(
         }
     }
 
+    public IReadOnlyList<MediaHistoryEntry> GetRecentEntries(int limit = 10)
+    {
+        if (limit <= 0)
+        {
+            return [];
+        }
+
+        lock (_stateLock)
+        {
+            return _state.Items
+                .OrderByDescending(i => i.SyncedAt ?? i.CreatedAt)
+                .Take(limit)
+                .ToList();
+        }
+    }
+
     public async Task RecordGrabbedAsync(
         string? externalId,
         string? infoHash,
         string title,
         MediaCategory category,
         CancellationToken ct,
-        string? requestedBy = null)
+        string? requestedBy = null,
+        bool isUpgrade = false,
+        string? previousQuality = null)
     {
         await _fileLock.WaitAsync(ct);
         try
@@ -166,13 +199,57 @@ public sealed class JsonStateStore(
                     Status: MediaSyncStatus.Grabbed,
                     CreatedAt: DateTimeOffset.UtcNow,
                     SyncedAt: null,
-                    RequestedBy: requestedBy);
+                    RequestedBy: requestedBy,
+                    IsUpgrade: isUpgrade,
+                    PreviousQuality: previousQuality);
 
                 AddEntryLocked(entry);
                 snapshot = new SyncStateDocument([.. _state.Items]);
             }
 
             await SaveInternalAsync(snapshot, ct);
+        }
+        finally
+        {
+            _fileLock.Release();
+        }
+    }
+
+    public async Task UpdateSlackProgressAsync(
+        string infoHash,
+        string? slackMessageTs,
+        string? slackChannel,
+        int lastProgressPercent,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(infoHash))
+        {
+            return;
+        }
+
+        await _fileLock.WaitAsync(ct);
+        try
+        {
+            SyncStateDocument? snapshot = null;
+            lock (_stateLock)
+            {
+                if (_hashIndex.TryGetValue(infoHash, out var idx))
+                {
+                    var existing = _state.Items[idx];
+                    _state.Items[idx] = existing with
+                    {
+                        SlackMessageTs = !string.IsNullOrWhiteSpace(slackMessageTs) ? slackMessageTs : existing.SlackMessageTs,
+                        SlackChannel = !string.IsNullOrWhiteSpace(slackChannel) ? slackChannel : existing.SlackChannel,
+                        LastProgressPercent = Math.Max(existing.LastProgressPercent, lastProgressPercent)
+                    };
+                    snapshot = new SyncStateDocument([.. _state.Items]);
+                }
+            }
+
+            if (snapshot is not null)
+            {
+                await SaveInternalAsync(snapshot, ct);
+            }
         }
         finally
         {

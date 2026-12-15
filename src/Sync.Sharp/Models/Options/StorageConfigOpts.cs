@@ -19,4 +19,14 @@ public sealed class StorageConfigOpts
     /// </summary>
     [Required(AllowEmptyStrings = false)]
     public string StateFilePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Container path prefix reported by Plex Media Server for the Movies library (e.g. <c>/media/Movies</c>).
+    /// </summary>
+    public string PlexMoviesPrefix { get; set; } = "/media/Movies";
+
+    /// <summary>
+    /// Local or mounted filesystem root corresponding to <see cref="PlexMoviesPrefix"/> for <c>PlexLibraryOrganizer</c>.
+    /// </summary>
+    public string LocalMoviesRoot { get; set; } = "/media-root/Movies";
 }
