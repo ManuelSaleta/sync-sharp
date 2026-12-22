@@ -188,7 +188,7 @@ public sealed partial class PlexLibraryOrganizer(
             {
                 await plexClient.RefreshSectionAsync(movieSection.Id, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Failed to trigger Plex refresh after organizing {Count} movie(s).", moves.Count);
             }
@@ -199,7 +199,7 @@ public sealed partial class PlexLibraryOrganizer(
                 {
                     await radarrClient.TriggerDownloadedMoviesScanAsync(null, ct);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     logger.LogWarning(ex, "Failed to trigger Radarr scan after organizing {Count} movie(s).", moves.Count);
                 }
