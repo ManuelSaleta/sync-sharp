@@ -48,7 +48,7 @@ public sealed class CompositeMediaDiscoveryProvider(
                 var radarrItems = await radarrProvider.GetWantedCandidatesAsync(ct);
                 AppendUnique(radarrItems);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Radarr discovery failed inside CompositeMediaDiscoveryProvider; continuing with remaining providers.");
             }
@@ -62,7 +62,7 @@ public sealed class CompositeMediaDiscoveryProvider(
                 var sonarrItems = await sonarrProvider.GetWantedCandidatesAsync(ct);
                 AppendUnique(sonarrItems);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Sonarr discovery failed inside CompositeMediaDiscoveryProvider; continuing.");
             }

@@ -100,7 +100,7 @@ public sealed partial class SyncOrchestrator(
             var active = await qBitClient.GetActiveTorrentsAsync(ct);
             return active.Count;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Could not query active download count from qBittorrent.");
             return 0;
@@ -268,7 +268,7 @@ public sealed partial class SyncOrchestrator(
         {
             active = await qBitClient.GetActiveTorrentsAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogDebug(ex, "Failed to query active torrents for progress reporting.");
             return 0;
@@ -514,7 +514,7 @@ public sealed partial class SyncOrchestrator(
         {
             await plexPollingService.ForceScanLibraryAsync(category, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Failed to trigger Plex library scan for category {Category}.", category);
         }
@@ -543,7 +543,7 @@ public sealed partial class SyncOrchestrator(
                 await sonarrClient.TriggerDownloadedEpisodesScanAsync(scanPath, ct);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Failed to trigger post-transfer *Arr import scan for '{Name}'.", torrent.Name);
         }
